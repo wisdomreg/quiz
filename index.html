@@ -83,6 +83,14 @@ input[type=text]:focus{border-color:var(--brand);background:#fff}
 .stat b{font-weight:700}
 .err{background:#fdecea;color:#a12b1e;border-radius:11px;padding:12px;font-size:14px;margin-top:12px;line-height:1.5}
 .hide{display:none!important}
+.rev-h{font-size:16px;margin:22px 0 10px;color:var(--brand-dark);border-top:1px solid var(--line);padding-top:16px}
+.rev-item{background:#fbfdfc;border:1px solid var(--line);border-radius:12px;padding:12px 13px;margin-bottom:10px}
+.rev-q{font-size:14.5px;line-height:1.65;font-weight:600;margin-bottom:8px;color:var(--ink)}
+.rev-line{font-size:13.5px;line-height:1.6;margin-top:4px}
+.rev-line.bad{color:#a12b1e}
+.rev-line.good{color:#0a5a4f;font-weight:700}
+.allright{background:var(--soft);color:var(--brand-dark);border-radius:12px;padding:14px;text-align:center;font-weight:700;margin-top:18px;font-size:15px}
+
 </style>
 </head>
 <body>
@@ -180,6 +188,7 @@ input[type=text]:focus{border-color:var(--brand);background:#fff}
       <div class="stat"><span>ശതമാനം</span><b id="s-pct">0%</b></div>
       <div class="stat"><span>എടുത്ത സമയം</span><b id="s-time">-</b></div>
       <div class="stat"><span>ഉത്തരം നൽകിയത്</span><b id="s-attempted">0 / 25</b></div>
+      <div id="review"></div>
       <p class="muted-note ml">ഉത്തരങ്ങൾ അധ്യാപകന് അയച്ചു കൊടുത്തിട്ടുണ്ട്. വിൻഡോ അടയ്ക്കാം.</p>
     </div>
   </section>
@@ -446,6 +455,52 @@ o: [
     }
   }
 
+  var LETTERS = ['A','B','C'];
+
+  function renderReview(correct){
+    var box = $('review');
+    if (!box) return;
+    box.innerHTML = '';
+    if (!correct || !correct.length) return;
+    var wrong = [];
+    for (var i = 0; i < N; i++){
+      if ((answers[i] || '') !== correct[i]) wrong.push(i);
+    }
+    if (!wrong.length){
+      var all = document.createElement('div');
+      all.className = 'allright';
+      all.textContent = 'എല്ലാ ചോദ്യങ്ങൾക്കും ശരിയായ ഉത്തരം! മാഷാ അല്ലാഹ്.';
+      box.appendChild(all);
+      return;
+    }
+    var h = document.createElement('h3');
+    h.className = 'rev-h';
+    h.textContent = 'തെറ്റിയ ചോദ്യങ്ങൾ (' + wrong.length + ')';
+    box.appendChild(h);
+    wrong.forEach(function(i){
+      var q = QUESTIONS[i];
+      var c = correct[i];
+      var item = document.createElement('div');
+      item.className = 'rev-item';
+      var t = document.createElement('div');
+      t.className = 'rev-q';
+      t.textContent = (i + 1) + '. ' + q.q;
+      item.appendChild(t);
+      var mine = document.createElement('div');
+      mine.className = 'rev-line bad';
+      var chosen = answers[i];
+      mine.textContent = 'നിങ്ങളുടെ ഉത്തരം: ' + (chosen
+        ? chosen + ') ' + q.o[LETTERS.indexOf(chosen)]
+        : 'ഉത്തരം നൽകിയിട്ടില്ല');
+      item.appendChild(mine);
+      var ok = document.createElement('div');
+      ok.className = 'rev-line good';
+      ok.textContent = 'ശരിയായ ഉത്തരം: ' + c + ') ' + q.o[LETTERS.indexOf(c)];
+      item.appendChild(ok);
+      box.appendChild(item);
+    });
+  }
+
   // ---- quiz rendering
   function buildGrid(){
     var g = $('grid');
@@ -621,6 +676,7 @@ o: [
       ? lastResult.minutes
       : Math.round((Date.now() - startedAt) / 6000) / 10;
     $('s-time').textContent = mins + ' മിനിറ്റ്';
+    renderReview(lastResult && lastResult.correct);
     show('scr-score');
   }
 
