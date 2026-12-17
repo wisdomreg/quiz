@@ -421,7 +421,7 @@ o: [
 <script>
 (function(){
   var answers = new Array(QUESTIONS.length).fill('');
-  var idx = 0, startedAt = 0, deadline = 0, tickId = null, saved = false, lastResult = null;
+  var idx = 0, startedAt = 0, deadline = 0, tickId = null, saved = false, lastResult = null, sid = '';
   var $ = function(id){ return document.getElementById(id); };
   var N = QUESTIONS.length;
 
@@ -447,6 +447,7 @@ o: [
 
   // ---- instructions -> quiz
   $('btn-go').addEventListener('click', function(){
+    sid = makeSid();
     startedAt = Date.now();
     deadline = startedAt + TOTAL_MIN * 60 * 1000;
     render();
@@ -574,35 +575,45 @@ o: [
   $('btn-final').addEventListener('click', function(){ finalSubmit(false); });
 
   // ---- submit plumbing
+  // POST only. Nothing about the student is ever put in a URL: no query string,
+  // no JSONP script request, no GET fallback. If the POST does not come back the
+  // page asks the student to retry, and the retry re-sends the same submission id
+  // so the server recognises it instead of writing a second row.
   var ENDPOINT = 'https://script.google.com/macros/s/AKfycbzOiL3n3_6WHASX0YAEQCgLEfg2RCEO0IiII6N-OO9POUvR8VAGiNFx73mjK_IN-ZyoKA/exec';
+
+  function makeSid(){
+    var s = '';
+    try { if (window.crypto && window.crypto.randomUUID) s = window.crypto.randomUUID(); } catch(e){}
+    if (!s){
+      var b = [];
+      try { b = window.crypto.getRandomValues(new Uint8Array(16)); } catch(e){ b = []; }
+      for (var i = 0; i < 16; i++){
+        var v = b.length ? b[i] : Math.floor(Math.random() * 256);
+        s += ('0' + v.toString(16)).slice(-2);
+      }
+      s = s.slice(0,8) + '-' + s.slice(8,12) + '-' + s.slice(12,16) + '-' + s.slice(16,20) + '-' + s.slice(20);
+    }
+    return s;
+  }
+
   function send(payload, onOk, onFail){
     var body = JSON.stringify(payload);
-    var tried = false;
     try {
-      fetch(ENDPOINT, {method:'POST', body: body, headers:{'Content-Type':'text/plain;charset=utf-8'}, redirect:'follow'})
+      fetch(ENDPOINT, {
+        method: 'POST',
+        body: body,
+        headers: {'Content-Type': 'text/plain;charset=utf-8'},
+        redirect: 'follow',
+        cache: 'no-store'
+      })
         .then(function(r){ return r.text(); })
         .then(function(t){
           var j = null;
-          try { j = JSON.parse(t); } catch(e) {}
+          try { j = JSON.parse(t); } catch(e){}
           if (j && j.ok) { onOk(j); } else { onFail(); }
         })
-        .catch(function(){
-          if (!tried) { tried = true; jsonp(payload, onOk, onFail); } else { onFail(); }
-        });
-    } catch(e) { jsonp(payload, onOk, onFail); }
-  }
-  function jsonp(payload, onOk, onFail){
-    var name = 'wsq_cb_' + Math.floor(Math.random()*1e9);
-    var s = document.createElement('script');
-    var done = false;
-    function cleanup(){
-      try { delete window[name]; } catch(e) { window[name] = undefined; }
-      if (s.parentNode) s.parentNode.removeChild(s);
-    }
-    window[name] = function(j){ if (done) return; done = true; cleanup(); if (j && j.ok) onOk(j); else onFail(); };
-    s.onerror = function(){ if (done) return; done = true; cleanup(); onFail(); };
-    s.src = ENDPOINT + '?callback=' + name + '&data=' + encodeURIComponent(JSON.stringify(payload));
-    document.head.appendChild(s);
+        .catch(function(){ onFail(); });
+    } catch(e) { onFail(); }
   }
 
   // ---- submit
@@ -612,6 +623,7 @@ o: [
     var finishISO = new Date().toISOString();
     var startISO = new Date(startedAt).toISOString();
     var payload = {
+      sid: sid,
       name: $('in-name').value.trim(),
       klass: $('in-class').value.trim(),
       answers: answers.slice(),
@@ -648,7 +660,7 @@ o: [
   function saveFailed(msg){
     $('spin').classList.add('hide');
     $('saving-title').textContent = 'സമർപ്പിക്കാൻ കഴിഞ്ഞില്ല';
-    $('saving-note').textContent = 'ഇന്റർനെറ്റ് പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.';
+    $('saving-note').textContent = 'ഇന്റർനെറ്റ് പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക. ഒരേ ഉത്തരങ്ങൾ രണ്ടുതവണ സേവ് ആവില്ല.';
     $('save-err').textContent = msg;
     $('save-err').classList.remove('hide');
     $('btn-retry').classList.remove('hide');
